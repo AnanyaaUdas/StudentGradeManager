@@ -1,17 +1,68 @@
 ﻿@inherits LayoutComponentBase
+@inject AuthService Auth
+@inject PreferencesService Prefs
+@inject NavigationManager Nav
+@inject IJSRuntime JS
 
-<div class="page">
-    <div class="sidebar">
-        <NavMenu/>
-    </div>
-
-    <main>
-        <div class="top-row px-4">
-            <a href="https://learn.microsoft.com/aspnet/core/" target="_blank">About</a>
-        </div>
-
-        <article class="content px-4">
+@if (IsPublicRoute)
+{
+    @Body
+}
+else if (Auth.IsAuthenticated)
+{
+    <div class="app-shell">
+        <aside class="sidebar">
+            <div>
+                <div class="brand">
+                    <div class="brand-badge">G</div>
+                    <span>Grade Manager</span>
+                </div>
+                <nav>
+                    <NavLink class="nav-link" href="/students" Match="NavLinkMatch.Prefix">Students</NavLink>
+                    <NavLink class="nav-link" href="/settings">Settings</NavLink>
+                </nav>
+            </div>
+            <button class="btn btn-lock" @onclick="LockApplication">Lock app</button>
+        </aside>
+        <main class="main-content">
             @Body
-        </article>
-    </main>
-</div>
+        </main>
+    </div>
+}
+
+@code {
+    private bool IsPublicRoute
+    {
+        get
+        {
+            var path = Nav.ToBaseRelativePath(Nav.Uri).Trim('/').ToLowerInvariant();
+            return path is "" or "login" or "forgot-password";
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        Auth.OnAuthStateChanged += HandleAuthChanged;
+        Prefs.OnPreferencesChanged += ApplySavedTheme;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+            await JS.InvokeVoidAsync("applyTheme", Prefs.Theme);
+
+        if (!Auth.IsAuthenticated && !IsPublicRoute)
+            Nav.NavigateTo("/login", replace: true);
+    }
+
+    private void HandleAuthChanged() => InvokeAsync(StateHasChanged);
+
+    private async void ApplySavedTheme() =>
+        await InvokeAsync(async () => await JS.InvokeVoidAsync("applyTheme", Prefs.Theme));
+
+    private void LockApplication()
+    {
+        Auth.LockApp();
+        Nav.NavigateTo("/login", replace: true);
+    }
+}

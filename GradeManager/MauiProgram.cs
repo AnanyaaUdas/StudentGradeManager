@@ -1,4 +1,6 @@
 ﻿using Microsoft.Extensions.Logging;
+using GradeManager.Data;
+using GradeManager.Services;
 
 namespace GradeManager;
 
@@ -17,7 +19,11 @@ public static class MauiProgram
         builder.Services.AddBlazorWebViewDeveloperTools();
         builder.Logging.AddDebug();
 #endif
-
+        
+        builder.Services.AddSingleton<AppDatabase>();
+        builder.Services.AddSingleton<AuthService>();
+        builder.Services.AddSingleton<StudentService>();
+        builder.Services.AddSingleton<PreferencesService>();
         return builder.Build();
     }
 }
