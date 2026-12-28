@@ -1,0 +1,108 @@
+@page "/setup"
+@inject AuthService Auth
+@inject NavigationManager Nav
+
+<div class="auth-wrapper">
+    <div class="card auth-card" style="max-width: 500px;">
+        <div class="auth-center">
+            <div class="auth-logo">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
+                    <path d="M6 12v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5" />
+                </svg>
+            </div>
+            <h1 class="auth-title">Welcome to Grade Manager</h1>
+            <p class="muted">Set up your teacher profile and PIN to get started</p>
+        </div>
+
+        <div class="grid-2">
+            <div class="form-group">
+                <label>Full name *</label>
+                <input @bind="fullName" placeholder="e.g. Bikram Poudel" />
+            </div>
+            <div class="form-group">
+                <label>Username *</label>
+                <input @bind="username" placeholder="e.g. bikram" />
+            </div>
+        </div>
+
+        <div class="grid-2">
+            <div class="form-group">
+                <label>Email *</label>
+                <input type="email" @bind="email" placeholder="teacher@college.edu" />
+            </div>
+            <div class="form-group">
+                <label>Department</label>
+                <input @bind="department" placeholder="e.g. Computing" />
+            </div>
+        </div>
+
+        <div class="grid-2">
+            <div class="form-group">
+                <label>Create PIN (4–6 digits) *</label>
+                <input type="password" inputmode="numeric" maxlength="6" @bind="pin" placeholder="••••" />
+            </div>
+            <div class="form-group">
+                <label>Confirm PIN *</label>
+                <input type="password" inputmode="numeric" maxlength="6" @bind="confirmPin" placeholder="••••" />
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label>Security question (for PIN recovery) *</label>
+            <select @bind="securityQuestion">
+                <option value="What was your first school?">What was your first school?</option>
+                <option value="What is your mother's maiden name?">What is your mother's maiden name?</option>
+                <option value="What city were you born in?">What city were you born in?</option>
+                <option value="What was the name of your first pet?">What was the name of your first pet?</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label>Your answer *</label>
+            <input @bind="securityAnswer" placeholder="Enter your answer" />
+        </div>
+
+        @if (!string.IsNullOrEmpty(error))
+        {
+            <div class="auth-error">
+                <span>@error</span>
+            </div>
+        }
+
+        <button class="btn btn-primary auth-submit" @onclick="HandleSetup">Complete setup</button>
+
+        <div class="auth-footer" style="margin-top: 16px;">
+            <p class="muted">You'll only need your PIN to unlock the app next time.</p>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string fullName = string.Empty;
+    private string username = string.Empty;
+    private string email = string.Empty;
+    private string department = string.Empty;
+    private string pin = string.Empty;
+    private string confirmPin = string.Empty;
+    private string securityQuestion = "What was your first school?";
+    private string securityAnswer = string.Empty;
+    private string error = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (await Auth.GetRegisteredTeacherAsync() is not null)
+            Nav.NavigateTo("/login", replace: true);
+    }
+
+    private async Task HandleSetup()
+    {
+        var result = await Auth.RegisterTeacherAsync(
+            fullName, email, department, username, pin, confirmPin, securityQuestion, securityAnswer);
+
+        if (result.Success)
+            Nav.NavigateTo("/students", replace: true);
+        else
+            error = result.Error;
+    }
+}

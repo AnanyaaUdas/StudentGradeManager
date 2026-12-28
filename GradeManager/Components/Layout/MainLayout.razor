@@ -36,7 +36,7 @@ else if (Auth.IsAuthenticated)
         get
         {
             var path = Nav.ToBaseRelativePath(Nav.Uri).Trim('/').ToLowerInvariant();
-            return path is "" or "login" or "forgot-password";
+            return path is "" or "login" or "setup" or "forgot-password";
         }
     }
 

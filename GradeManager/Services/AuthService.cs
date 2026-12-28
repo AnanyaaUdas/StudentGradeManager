@@ -14,27 +14,67 @@ public class AuthService
 
     public event Action? OnAuthStateChanged;
 
-    private async Task<User?> FindUserAsync(string username)
+    public async Task<User?> GetRegisteredTeacherAsync()
     {
         var db = await _database.GetConnectionAsync();
-        var users = await db.Table<User>().ToListAsync();
-        return users.FirstOrDefault(u =>
-            u.Username.Equals(username.Trim(), StringComparison.OrdinalIgnoreCase));
+        return await db.Table<User>().FirstOrDefaultAsync();
     }
 
-    public async Task<(bool Success, string Error)> LoginAsync(string username, string passwordOrPin)
+    public async Task<(bool Success, string Error)> RegisterTeacherAsync(
+        string fullName, string email, string department, string username,
+        string pin, string confirmPin, string securityQuestion, string securityAnswer)
+    {
+        if (string.IsNullOrWhiteSpace(fullName) ||
+            string.IsNullOrWhiteSpace(email) ||
+            string.IsNullOrWhiteSpace(username) ||
+            string.IsNullOrWhiteSpace(securityQuestion) ||
+            string.IsNullOrWhiteSpace(securityAnswer))
+        {
+            return (false, "Please fill in all required fields.");
+        }
+
+        if (pin.Length < 4 || pin.Length > 6 || !pin.All(char.IsDigit))
+            return (false, "PIN must be 4 to 6 digits.");
+
+        if (pin != confirmPin)
+            return (false, "PINs do not match.");
+
+        var db = await _database.GetConnectionAsync();
+        if (await db.Table<User>().CountAsync() > 0)
+            return (false, "A teacher account is already registered.");
+
+        var teacher = new User
+        {
+            FullName = fullName.Trim(),
+            Email = email.Trim(),
+            Department = department.Trim(),
+            Username = username.Trim(),
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword(pin),
+            SecurityQuestion = securityQuestion.Trim(),
+            SecurityAnswerHash = BCrypt.Net.BCrypt.HashPassword(securityAnswer.Trim().ToLower())
+        };
+
+        await db.InsertAsync(teacher);
+        CurrentUser = teacher;
+        OnAuthStateChanged?.Invoke();
+        return (true, string.Empty);
+    }
+
+    public async Task<(bool Success, string Error)> LoginWithPinAsync(string pin)
     {
         try
         {
-            if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(passwordOrPin))
-                return (false, "Enter both username and password or PIN.");
+            if (string.IsNullOrWhiteSpace(pin))
+                return (false, "Enter your PIN.");
 
-            var user = await FindUserAsync(username);
+            var teacher = await GetRegisteredTeacherAsync();
+            if (teacher is null)
+                return (false, "No teacher account found. Please complete setup.");
 
-            if (user is null || !BCrypt.Net.BCrypt.Verify(passwordOrPin, user.PasswordHash))
-                return (false, "Wrong password or PIN. Try again.");
+            if (!BCrypt.Net.BCrypt.Verify(pin, teacher.PasswordHash))
+                return (false, "Wrong PIN. Try again.");
 
-            CurrentUser = user;
+            CurrentUser = teacher;
             OnAuthStateChanged?.Invoke();
             return (true, string.Empty);
         }
@@ -51,52 +91,45 @@ public class AuthService
     }
 
     public async Task<(bool Success, string Message)> ChangePasswordAsync(
-        string currentPassword, string newPassword, string confirmPassword)
+        string currentPin, string newPin, string confirmPin)
     {
         if (CurrentUser is null)
             return (false, "You must be logged in.");
 
-        if (string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < 4)
-            return (false, "New password or PIN must be at least 4 characters.");
+        if (newPin.Length < 4 || newPin.Length > 6 || !newPin.All(char.IsDigit))
+            return (false, "New PIN must be 4 to 6 digits.");
 
-        if (newPassword != confirmPassword)
-            return (false, "New passwords do not match.");
+        if (newPin != confirmPin)
+            return (false, "New PINs do not match.");
 
-        if (!BCrypt.Net.BCrypt.Verify(currentPassword, CurrentUser.PasswordHash))
-            return (false, "Current password or PIN is incorrect.");
+        if (!BCrypt.Net.BCrypt.Verify(currentPin, CurrentUser.PasswordHash))
+            return (false, "Current PIN is incorrect.");
 
         var db = await _database.GetConnectionAsync();
-        CurrentUser.PasswordHash = BCrypt.Net.BCrypt.HashPassword(newPassword);
+        CurrentUser.PasswordHash = BCrypt.Net.BCrypt.HashPassword(newPin);
         await db.UpdateAsync(CurrentUser);
 
-        return (true, "Password or PIN updated successfully.");
+        return (true, "PIN updated successfully.");
     }
 
-    public async Task<string?> GetSecurityQuestionAsync(string username)
+    public async Task<(bool Success, string Error)> ResetPinAsync(
+        string securityAnswer, string newPin, string confirmPin)
     {
-        var user = await FindUserAsync(username);
-        return user?.SecurityQuestion;
-    }
+        if (newPin.Length < 4 || newPin.Length > 6 || !newPin.All(char.IsDigit))
+            return (false, "New PIN must be 4 to 6 digits.");
 
-    public async Task<(bool Success, string Error)> ResetPasswordAsync(
-        string username, string securityAnswer, string newPassword, string confirmPassword)
-    {
-        if (string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < 4)
-            return (false, "New password or PIN must be at least 4 characters.");
+        if (newPin != confirmPin)
+            return (false, "PINs do not match.");
 
-        if (newPassword != confirmPassword)
-            return (false, "Passwords do not match.");
-
-        var user = await FindUserAsync(username);
-
-        if (user is null || !BCrypt.Net.BCrypt.Verify(securityAnswer.Trim().ToLower(), user.SecurityAnswerHash))
+        var teacher = await GetRegisteredTeacherAsync();
+        if (teacher is null || !BCrypt.Net.BCrypt.Verify(securityAnswer.Trim().ToLower(), teacher.SecurityAnswerHash))
             return (false, "That answer does not match. Try again.");
 
         var db = await _database.GetConnectionAsync();
-        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(newPassword);
-        await db.UpdateAsync(user);
+        teacher.PasswordHash = BCrypt.Net.BCrypt.HashPassword(newPin);
+        await db.UpdateAsync(teacher);
 
-        CurrentUser = user;
+        CurrentUser = teacher;
         OnAuthStateChanged?.Invoke();
         return (true, string.Empty);
     }
