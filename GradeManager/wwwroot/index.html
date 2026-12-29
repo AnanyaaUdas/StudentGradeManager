@@ -24,7 +24,15 @@
     </div>
 
     <script src="_framework/blazor.webview.js" autostart="false"></script>
-
+    <script>
+        window.applyTheme = (mode) => {
+            let resolved = mode;
+            if (mode === "system") {
+                resolved = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+            }
+            document.documentElement.setAttribute("data-theme", resolved);
+        };
+    </script>
 </body>
 
 </html>

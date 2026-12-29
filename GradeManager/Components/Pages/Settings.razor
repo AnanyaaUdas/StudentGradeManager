@@ -1,0 +1,98 @@
+@page "/settings"
+@inject PreferencesService Prefs
+@inject AuthService Auth
+
+<div class="page-header">
+    <div>
+        <h1>Settings</h1>
+        <p class="muted">Appearance, preferences and security</p>
+    </div>
+</div>
+
+<div class="grid-2" style="align-items: start;">
+    <div class="card">
+        <h3 style="margin-top: 0;">Appearance and lists</h3>
+        <label>Theme</label>
+        <div class="theme-tabs">
+            <button class="btn @(Prefs.Theme == "light" ? "btn-primary" : "")" @onclick='() => SetTheme("light")'>Light</button>
+            <button class="btn @(Prefs.Theme == "dark" ? "btn-primary" : "")" @onclick='() => SetTheme("dark")'>Dark</button>
+            <button class="btn @(Prefs.Theme == "system" ? "btn-primary" : "")" @onclick='() => SetTheme("system")'>System</button>
+        </div>
+
+        <div class="grid-2">
+            <div class="form-group">
+                <label>Rows per page</label>
+                <select @bind="RowsPerPage">
+                    <option value="5">5</option>
+                    <option value="10">10</option>
+                    <option value="20">20</option>
+                    <option value="50">50</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Lock after</label>
+                <select @bind="LockAfterMinutes">
+                    <option value="5">5 minutes</option>
+                    <option value="10">10 minutes</option>
+                    <option value="15">15 minutes</option>
+                    <option value="0">Never</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3 style="margin-top: 0;">Change password or PIN</h3>
+        <div class="form-group">
+            <label>Current password or PIN</label>
+            <input type="password" @bind="currentPwd" />
+        </div>
+        <div class="form-group">
+            <label>New password or PIN</label>
+            <input type="password" @bind="newPwd" />
+        </div>
+        <div class="form-group">
+            <label>Confirm new password or PIN</label>
+            <input type="password" @bind="confirmPwd" />
+        </div>
+
+        @if (!string.IsNullOrEmpty(pwdMessage))
+        {
+            <p class="@(pwdSuccess ? "success-text" : "error-text")">@pwdMessage</p>
+        }
+
+        <button class="btn btn-primary" @onclick="UpdatePassword">Update password</button>
+    </div>
+</div>
+
+@code {
+    private string currentPwd = string.Empty;
+    private string newPwd = string.Empty;
+    private string confirmPwd = string.Empty;
+    private string pwdMessage = string.Empty;
+    private bool pwdSuccess;
+
+    private int RowsPerPage
+    {
+        get => Prefs.RowsPerPage;
+        set => Prefs.RowsPerPage = value;
+    }
+
+    private int LockAfterMinutes
+    {
+        get => Prefs.LockAfterMinutes;
+        set => Prefs.LockAfterMinutes = value;
+    }
+
+    private void SetTheme(string mode) => Prefs.Theme = mode;
+
+    private async Task UpdatePassword()
+    {
+        var result = await Auth.ChangePasswordAsync(currentPwd, newPwd, confirmPwd);
+        pwdSuccess = result.Success;
+        pwdMessage = result.Message;
+
+        if (result.Success)
+            currentPwd = newPwd = confirmPwd = string.Empty;
+    }
+}
