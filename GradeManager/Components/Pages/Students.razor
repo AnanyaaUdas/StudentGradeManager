@@ -1,0 +1,120 @@
+@page "/students"
+@inject StudentService StudentsService
+@inject PreferencesService Prefs
+@inject NavigationManager Nav
+
+<div class="page-header">
+    <div>
+        <h1>Students</h1>
+        <p class="muted">@FilteredStudents.Count students</p>
+    </div>
+    <button class="btn btn-primary" @onclick='() => Nav.NavigateTo("/students/add")'>+ Add student</button>
+</div>
+
+<div class="toolbar">
+    <input placeholder="Search by name, student ID or programme" @bind="search" @bind:event="oninput" />
+    <select @bind="programmeFilter">
+        <option value="">All programmes</option>
+        <option value="BSc Computing">BSc Computing</option>
+        <option value="BSc Networking">BSc Networking</option>
+        <option value="BSc AI">BSc AI</option>
+    </select>
+    <select @bind="statusFilter">
+        <option value="active">Active only</option>
+        <option value="all">All statuses</option>
+        <option value="inactive">Inactive only</option>
+    </select>
+</div>
+
+<table>
+    <thead>
+        <tr>
+            <th>Student ID</th>
+            <th>Name</th>
+            <th>Programme</th>
+            <th>Class</th>
+            <th>Status</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var s in PagedStudents)
+        {
+            var avatar = StudentsService.GetImageDataUri(s.ProfileImagePath);
+            <tr>
+                <td>@s.StudentId</td>
+                <td>
+                    @if (avatar is not null)
+                    {
+                        <img class="avatar-sm" src="@avatar" alt="@s.FullName" />
+                    }
+                    else
+                    {
+                        <span class="avatar-sm">@s.FullName[0]</span>
+                    }
+                    @s.FullName
+                </td>
+                <td>@s.Programme</td>
+                <td>@s.ClassName</td>
+                <td>
+                    <span class="badge @(s.IsActive ? "badge-active" : "badge-inactive")">
+                        @(s.IsActive ? "Active" : "Inactive")
+                    </span>
+                </td>
+                <td style="display: flex; gap: 6px;">
+                    <button class="btn" @onclick='() => Nav.NavigateTo($"/students/edit/{s.Id}")'>Edit</button>
+                    <button class="btn" @onclick="() => ToggleStatus(s)">@(s.IsActive ? "Deactivate" : "Activate")</button>
+                    <button class="btn btn-danger" @onclick="() => DeleteStudent(s)">Delete</button>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+<div class="pagination">
+    <span class="muted">Page @currentPage of @TotalPages</span>
+    <div style="display: flex; gap: 6px;">
+        <button class="btn" disabled="@(currentPage <= 1)" @onclick="() => currentPage--">Previous</button>
+        <button class="btn" disabled="@(currentPage >= TotalPages)" @onclick="() => currentPage++">Next</button>
+    </div>
+</div>
+
+@code {
+    private List<Student> allStudents = [];
+    private string search = string.Empty;
+    private string programmeFilter = string.Empty;
+    private string statusFilter = "active";
+    private int currentPage = 1;
+
+    private List<Student> FilteredStudents => allStudents
+        .Where(s => string.IsNullOrWhiteSpace(search) ||
+                    s.FullName.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                    s.StudentId.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                    s.Programme.Contains(search, StringComparison.OrdinalIgnoreCase))
+        .Where(s => string.IsNullOrWhiteSpace(programmeFilter) || s.Programme == programmeFilter)
+        .Where(s => statusFilter == "all" ||
+                    (statusFilter == "active" && s.IsActive) ||
+                    (statusFilter == "inactive" && !s.IsActive))
+        .ToList();
+
+    private int TotalPages => Math.Max(1, (int)Math.Ceiling(FilteredStudents.Count / (double)Prefs.RowsPerPage));
+
+    private List<Student> PagedStudents => FilteredStudents
+        .Skip((currentPage - 1) * Prefs.RowsPerPage)
+        .Take(Prefs.RowsPerPage)
+        .ToList();
+
+    protected override async Task OnInitializedAsync() => allStudents = await StudentsService.GetAllAsync();
+
+    private async Task ToggleStatus(Student s)
+    {
+        await StudentsService.ToggleActiveAsync(s);
+        allStudents = await StudentsService.GetAllAsync();
+    }
+
+    private async Task DeleteStudent(Student s)
+    {
+        await StudentsService.DeleteAsync(s);
+        allStudents = await StudentsService.GetAllAsync();
+    }
+}

@@ -1,0 +1,128 @@
+@page "/students/add"
+@page "/students/edit/{Id:int}"
+@inject StudentService StudentsService
+@inject NavigationManager Nav
+
+<div class="page-header">
+    <div>
+        <h1>@(Id is null ? "Add student" : "Edit student")</h1>
+        <p class="muted">Fields marked * are required</p>
+    </div>
+</div>
+
+<div class="form-layout">
+    <div class="card" style="text-align: center;">
+        @if (avatarPreview is not null)
+        {
+            <img class="avatar-lg" src="@avatarPreview" alt="Profile" />
+        }
+        else
+        {
+            <div class="avatar-lg">👤</div>
+        }
+        <button class="btn" @onclick="UploadPicture">Upload picture</button>
+        <p class="muted" style="margin-top: 8px;">JPG or PNG, up to 2 MB</p>
+    </div>
+
+    <div class="card">
+        <div class="grid-2">
+            <div class="form-group">
+                <label>Student ID *</label>
+                <input @bind="student.StudentId" placeholder="S1025" />
+            </div>
+            <div class="form-group">
+                <label>Full name *</label>
+                <input @bind="student.FullName" placeholder="Student Name" />
+            </div>
+            <div class="form-group">
+                <label>Date of birth *</label>
+                <input type="date" @bind="student.DateOfBirth" />
+            </div>
+            <div class="form-group">
+                <label>Email *</label>
+                <input type="email" @bind="student.Email" placeholder="name@example.com" />
+            </div>
+            <div class="form-group">
+                <label>Phone</label>
+                <input @bind="student.Phone" />
+            </div>
+            <div class="form-group">
+                <label>Enrolled on *</label>
+                <input type="date" @bind="student.EnrolledOn" />
+            </div>
+            <div class="form-group">
+                <label>Programme *</label>
+                <select @bind="student.Programme">
+                    <option value="BSc Computing">BSc Computing</option>
+                    <option value="BSc Networking">BSc Networking</option>
+                    <option value="BSc AI">BSc AI</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Class *</label>
+                <select @bind="student.ClassName">
+                    <option value="L6C1">L6C1</option>
+                    <option value="L6C2">L6C2</option>
+                    <option value="L5C1">L5C1</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label>Address</label>
+            <input @bind="student.Address" />
+        </div>
+
+        @if (!string.IsNullOrEmpty(error))
+        {
+            <p class="error-text">@error</p>
+        }
+
+        <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px;">
+            <button class="btn" @onclick='() => Nav.NavigateTo("/students")'>Cancel</button>
+            <button class="btn btn-primary" @onclick="SaveStudent">Save</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public int? Id { get; set; }
+
+    private Student student = new();
+    private string? avatarPreview;
+    private string error = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Id is not null)
+        {
+            student = await StudentsService.GetByIdAsync(Id.Value) ?? new Student();
+            avatarPreview = StudentsService.GetImageDataUri(student.ProfileImagePath);
+        }
+    }
+
+    private async Task UploadPicture()
+    {
+        var (path, err) = await StudentsService.PickAndSaveAvatarAsync();
+        if (!string.IsNullOrEmpty(err))
+        {
+            error = err;
+            return;
+        }
+        if (path is not null)
+        {
+            student.ProfileImagePath = path;
+            avatarPreview = StudentsService.GetImageDataUri(path);
+            error = string.Empty;
+        }
+    }
+
+    private async Task SaveStudent()
+    {
+        var result = await StudentsService.SaveAsync(student);
+        if (result.Success)
+            Nav.NavigateTo("/students");
+        else
+            error = result.Error;
+    }
+}
