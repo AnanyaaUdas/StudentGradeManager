@@ -72,28 +72,38 @@ public class StudentService
 
     public async Task<(string? FilePath, string Error)> PickAndSaveAvatarAsync()
     {
-        var result = await FilePicker.Default.PickAsync(new PickOptions
+        try
         {
-            PickerTitle = "Select a student profile picture",
-            FileTypes = FilePickerFileType.Images
-        });
+            var result = await MainThread.InvokeOnMainThreadAsync(() =>
+                FilePicker.Default.PickAsync(new PickOptions
+                {
+                    PickerTitle = "Select a student profile picture",
+                    FileTypes = FilePickerFileType.Images
+                }));
 
-        if (result is null)
-            return (null, string.Empty);
+            if (result is null)
+                return (null, string.Empty);
 
-        var ext = Path.GetExtension(result.FileName).ToLowerInvariant();
-        if (ext is not ".jpg" and not ".jpeg" and not ".png")
-            return (null, "Only JPG or PNG images are supported.");
+            var ext = Path.GetExtension(result.FileName).ToLowerInvariant();
+            if (ext is not ".jpg" and not ".jpeg" and not ".png")
+                return (null, "Only JPG or PNG images are supported.");
 
-        await using var sourceStream = await result.OpenReadAsync();
-        if (sourceStream.Length > 2 * 1024 * 1024)
-            return (null, "Image must be 2 MB or smaller.");
+            await using var sourceStream = await result.OpenReadAsync();
+            using var ms = new MemoryStream();
+            await sourceStream.CopyToAsync(ms);
 
-        var destPath = Path.Combine(_avatarDir, $"{Guid.NewGuid()}{ext}");
-        await using var destStream = File.Create(destPath);
-        await sourceStream.CopyToAsync(destStream);
+            if (ms.Length > 2 * 1024 * 1024)
+                return (null, "Image must be 2 MB or smaller.");
 
-        return (destPath, string.Empty);
+            var destPath = Path.Combine(_avatarDir, $"{Guid.NewGuid()}{ext}");
+            await File.WriteAllBytesAsync(destPath, ms.ToArray());
+
+            return (destPath, string.Empty);
+        }
+        catch (Exception ex)
+        {
+            return (null, $"Upload failed: {ex.Message}");
+        }
     }
 
     public string? GetImageDataUri(string? filePath)

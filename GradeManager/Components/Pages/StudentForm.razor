@@ -20,7 +20,7 @@
         {
             <div class="avatar-lg">👤</div>
         }
-        <button class="btn" @onclick="UploadPicture">Upload picture</button>
+        <button type="button" class="btn" @onclick="UploadPicture">Upload picture</button>
         <p class="muted" style="margin-top: 8px;">JPG or PNG, up to 2 MB</p>
     </div>
 
@@ -109,6 +109,7 @@
             error = err;
             return;
         }
+
         if (path is not null)
         {
             student.ProfileImagePath = path;
