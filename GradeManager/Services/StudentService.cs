@@ -1,5 +1,10 @@
 using GradeManager.Data;
 using GradeManager.Models;
+#if MACCATALYST
+using Foundation;
+using UIKit;
+using UniformTypeIdentifiers;
+#endif
 
 namespace GradeManager.Services;
 
@@ -7,6 +12,9 @@ public class StudentService
 {
     private readonly AppDatabase _database;
     private readonly string _avatarDir;
+#if MACCATALYST
+    private static PickerDelegate? _activeDelegate;
+#endif
 
     public StudentService(AppDatabase database)
     {
@@ -74,29 +82,38 @@ public class StudentService
     {
         try
         {
-            var result = await MainThread.InvokeOnMainThreadAsync(() =>
-                FilePicker.Default.PickAsync(new PickOptions
-                {
-                    PickerTitle = "Select a student profile picture",
-                    FileTypes = FilePickerFileType.Images
-                }));
+#if MACCATALYST
+            var (bytes, fileName) = await PickImageMacAsync();
+#else
+            var result = await FilePicker.Default.PickAsync(new PickOptions
+            {
+                PickerTitle = "Select a student profile picture",
+                FileTypes = FilePickerFileType.Images
+            });
+            byte[]? bytes = null;
+            string? fileName = result?.FileName;
+            if (result is not null)
+            {
+                await using var sourceStream = await result.OpenReadAsync();
+                using var ms = new MemoryStream();
+                await sourceStream.CopyToAsync(ms);
+                bytes = ms.ToArray();
+            }
+#endif
 
-            if (result is null)
+            if (bytes is null || bytes.Length == 0)
                 return (null, string.Empty);
 
-            var ext = Path.GetExtension(result.FileName).ToLowerInvariant();
+            var ext = Path.GetExtension(fileName ?? "").ToLowerInvariant();
             if (ext is not ".jpg" and not ".jpeg" and not ".png")
                 return (null, "Only JPG or PNG images are supported.");
 
-            await using var sourceStream = await result.OpenReadAsync();
-            using var ms = new MemoryStream();
-            await sourceStream.CopyToAsync(ms);
-
-            if (ms.Length > 2 * 1024 * 1024)
+            if (bytes.Length > 2 * 1024 * 1024)
                 return (null, "Image must be 2 MB or smaller.");
 
+            Directory.CreateDirectory(_avatarDir);
             var destPath = Path.Combine(_avatarDir, $"{Guid.NewGuid()}{ext}");
-            await File.WriteAllBytesAsync(destPath, ms.ToArray());
+            await File.WriteAllBytesAsync(destPath, bytes);
 
             return (destPath, string.Empty);
         }
@@ -116,4 +133,73 @@ public class StudentService
         var bytes = File.ReadAllBytes(filePath);
         return $"data:{mime};base64,{Convert.ToBase64String(bytes)}";
     }
+
+#if MACCATALYST
+    private static Task<(byte[]? Bytes, string? FileName)> PickImageMacAsync()
+    {
+        var tcs = new TaskCompletionSource<(byte[]?, string?)>();
+
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            var picker = new UIDocumentPickerViewController(
+                new[] { UTTypes.Png, UTTypes.Jpeg },
+                asCopy: true)
+            {
+                AllowsMultipleSelection = false
+            };
+
+            _activeDelegate = new PickerDelegate(
+                onPicked: urls =>
+                {
+                    _activeDelegate = null;
+                    if (urls.Length > 0 && !string.IsNullOrEmpty(urls[0].Path) && File.Exists(urls[0].Path))
+                    {
+                        var bytes = File.ReadAllBytes(urls[0].Path);
+                        tcs.TrySetResult((bytes, Path.GetFileName(urls[0].Path)));
+                    }
+                    else
+                    {
+                        tcs.TrySetResult((null, null));
+                    }
+                },
+                onCancelled: () =>
+                {
+                    _activeDelegate = null;
+                    tcs.TrySetResult((null, null));
+                });
+
+            picker.Delegate = _activeDelegate;
+
+            var vc = Platform.GetCurrentUIViewController();
+            if (vc is null)
+            {
+                _activeDelegate = null;
+                tcs.TrySetResult((null, null));
+                return;
+            }
+
+            vc.PresentViewController(picker, true, null);
+        });
+
+        return tcs.Task;
+    }
+
+    private sealed class PickerDelegate : UIDocumentPickerDelegate
+    {
+        private readonly Action<NSUrl[]> _onPicked;
+        private readonly Action _onCancelled;
+
+        public PickerDelegate(Action<NSUrl[]> onPicked, Action onCancelled)
+        {
+            _onPicked = onPicked;
+            _onCancelled = onCancelled;
+        }
+
+        public override void DidPickDocument(UIDocumentPickerViewController controller, NSUrl[] urls)
+            => _onPicked(urls);
+
+        public override void WasCancelled(UIDocumentPickerViewController controller)
+            => _onCancelled();
+    }
+#endif
 }

@@ -107,6 +107,7 @@
         if (!string.IsNullOrEmpty(err))
         {
             error = err;
+            await InvokeAsync(StateHasChanged);
             return;
         }
 
@@ -115,9 +116,9 @@
             student.ProfileImagePath = path;
             avatarPreview = StudentsService.GetImageDataUri(path);
             error = string.Empty;
+            await InvokeAsync(StateHasChanged);
         }
     }
-
     private async Task SaveStudent()
     {
         var result = await StudentsService.SaveAsync(student);
